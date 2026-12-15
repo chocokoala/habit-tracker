@@ -345,7 +345,7 @@ function profile() {
   return `<div><h1>${esc(s.name || 'profile')}</h1>${first ? `<span class="muted">tracking since ${MONTHS[Number(first.slice(5, 7)) - 1].slice(0, 3)} ${first.slice(0, 4)}</span>` : ''}</div>
   <div class="card"><span class="label">goals</span>${goals}<span class="muted" style="font-size:12px">a new goal counts from today. past days keep their old goal.</span></div>
   <div class="list">${link('#journal/meditation', 'meditation journal')}${link('#shares', 'your shares')}${link('#movement', 'movement history')}${link('#reading', 'reading history')}</div>
-  <div class="card"><div class="between"><b style="font-size:15px">gong at end of sit</b><button class="chip" data-act="gong">${s.gong ? 'on' : 'off'}</button></div>
+  <div class="card"><div class="between"><b style="font-size:15px">gong at start and end</b><button class="chip" data-act="gong">${s.gong ? 'on' : 'off'}</button></div>
     <label class="field">your name<input data-setting="name" value="${esc(s.name)}" placeholder="name"></label></div>
   <div class="card"><span class="label">google sheet</span><span class="muted">${SYNC_TEXT[Store.syncState]}${Store.connected() && waiting ? ' ' + waiting + ' waiting.' : ''}</span>
     ${ui.editSheet || !Store.connected() || Store.syncState === 'badkey' || Store.syncState === 'error' ? `<label class="field">web app url<input data-draft="sheet.url" type="url" placeholder="https://script.google.com/…/exec" value="${esc(draft('sheet.url', s.url))}"></label>
@@ -402,7 +402,11 @@ function logByHand(tracker) {
 const ACTIONS = {
   start(el) {
     unlockAudio();
-    if (!Store.data.timer && !Store.data.unsaved) { Store.data.timer = { tracker: el.dataset.tracker, start: Date.now(), tz: timeZone() }; Store.persist(); }
+    if (!Store.data.timer && !Store.data.unsaved) {
+      Store.data.timer = { tracker: el.dataset.tracker, start: Date.now(), tz: timeZone() };
+      Store.persist();
+      if (el.dataset.tracker === 'meditation' && Store.data.settings.gong) gong();
+    }
     location.hash = Store.data.timer ? '#timer' : '#save';
     keepAwake();
   },
