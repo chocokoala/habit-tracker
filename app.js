@@ -334,9 +334,9 @@ function profile() {
   <div class="card"><div class="between"><b style="font-size:15px">gong at end of sit</b><button class="chip" data-act="gong">${s.gong ? 'on' : 'off'}</button></div>
     <label class="field">your name<input data-setting="name" value="${esc(s.name)}" placeholder="name"></label></div>
   <div class="card"><span class="label">google sheet</span><span class="muted">${SYNC_TEXT[Store.syncState]}${Store.connected() && waiting ? ' ' + waiting + ' waiting.' : ''}</span>
-    <label class="field">web app url<input data-draft="sheet.url" type="url" placeholder="https://script.google.com/…/exec" value="${esc(draft('sheet.url', s.url))}"></label>
+    ${ui.editSheet || !Store.connected() || Store.syncState === 'badkey' || Store.syncState === 'error' ? `<label class="field">web app url<input data-draft="sheet.url" type="url" placeholder="https://script.google.com/…/exec" value="${esc(draft('sheet.url', s.url))}"></label>
     <label class="field">secret key<input data-draft="sheet.key" type="password" autocomplete="off" value="${esc(draft('sheet.key', s.key))}"></label>
-    <button class="btn dark" data-act="connect">${Store.connected() ? 'sync now' : 'connect'}</button>
+    <button class="btn dark" data-act="connect">connect</button>` : `<button class="link" style="align-self:flex-start" data-act="editSheet">change connection</button>`}
     ${s.sheetUrl ? `<a class="btn" href="${esc(s.sheetUrl)}" target="_blank" rel="noopener noreferrer">open google sheet ↗</a>` : ''}</div>
   <div class="card"><span class="label">your data</span>
     <label class="field">import a journal file (.json)<input type="file" accept=".json,application/json" data-act="import"></label>
@@ -424,6 +424,7 @@ const ACTIONS = {
   calDay(el) { ui.calDay = el.dataset.val; render(); },
   more(el) { ui.open[el.dataset.val] = !ui.open[el.dataset.val]; render(); },
   shareFilter(el) { ui.shareFilter = el.dataset.val; render(); },
+  editSheet() { ui.editSheet = true; render(); },
   print: () => window.print(),
   back: () => history.length > 1 ? history.back() : (location.hash = '#home'),
   delete(el) {
@@ -437,6 +438,7 @@ const ACTIONS = {
     if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) || !key) return alert('Paste the web app URL (it ends in /exec) and the secret key.');
     if (url !== s.url) Object.keys(Store.data.entries).forEach((id) => { Store.data.pending[id] = true; });
     s.url = url; s.key = key; Store.persist();
+    ui.editSheet = false;
     await Store.sync();
     render();
   },
