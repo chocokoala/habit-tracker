@@ -181,9 +181,9 @@ function gong() {
     o.frequency.value = f;
     g.gain.setValueAtTime(0.001, t);
     g.gain.exponentialRampToValueAtTime(v, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 5);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 2);
     o.connect(g).connect(audio.destination);
-    o.start(t); o.stop(t + 5);
+    o.start(t); o.stop(t + 2);
   });
 }
 let wake = null;
