@@ -446,7 +446,7 @@ const ACTIONS = {
   backup() {
     const blob = new Blob([JSON.stringify({ name: Store.data.settings.name, entries: Object.values(Store.data.entries), goals: Object.values(Store.data.goals) }, null, 1)], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'daily-rings-backup-' + today() + '.json';
+    a.href = URL.createObjectURL(blob); a.download = 'habit-tracker-backup-' + today() + '.json';
     document.body.appendChild(a); a.click(); a.remove();
   }
 };
