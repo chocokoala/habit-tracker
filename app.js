@@ -72,7 +72,7 @@ function runningBanner() {
 function openTimerCard(tracker) {
   const gong = Store.data.settings.gong;
   return `<div class="card" style="align-items:center">
-    <div class="between" style="align-self:stretch"><span class="label">open timer</span>${tracker === 'meditation' ? `<button class="chip" data-act="gong">gong ${gong ? 'on' : 'off'}</button>` : ''}</div>
+    <div class="between" style="align-self:stretch"><span class="label">open timer</span>${tracker === 'meditation' ? `<button class="chip" data-act="gong" style="${gong ? 'background:#E8F4E8;border-color:#E8F4E8;color:#3B7A3B' : ''}">${gong ? '🔔' : '🔕'} gong ${gong ? 'on' : 'off'}</button>` : ''}</div>
     <div class="big">00:00</div>
     <button class="btn dark" data-act="start" data-tracker="${tracker}">${tracker === 'meditation' ? 'start sitting' : 'start reading'}</button>
     <span class="muted">counts up until you end it</span></div>`;
@@ -147,7 +147,7 @@ function timer() {
   if (!t) { location.replace(Store.data.unsaved ? '#save' : '#home'); return ''; }
   const sit = t.tracker === 'meditation';
   return `<div class="full ${sit ? 'night' : ''}">
-    <span class="label">${sit ? 'open sit · gong ' + (Store.data.settings.gong ? 'on' : 'off') : 'reading'}</span>
+    <span class="label">${sit ? 'open sit · ' + (Store.data.settings.gong ? '🔔 gong on' : '🔕 gong off') : 'reading'}</span>
     <div class="circle" id="clock">${clock(elapsed())}</div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:16px">
       <span class="muted">${'wakeLock' in navigator ? 'your screen stays on while the timer runs.' : 'it keeps counting even if the screen locks.'}</span>
@@ -249,6 +249,7 @@ function shade(tracker, day, value) {
   const f = value / goal;
   return TRACKERS[tracker].shades[f < 0.34 ? 0 : f < 0.67 ? 1 : f < 1 ? 2 : 3];
 }
+const EMOJI = { meditation: '🧘🏻', movement: '🤸🏻', reading: '📖', share: '🤳🏻' };
 function calendar(tracker) {
   const month = thisMonth(), [y, m] = month.split('-').map(Number);
   const title = MONTHS[m - 1] + (y === new Date().getFullYear() ? '' : ' ' + y);
@@ -270,10 +271,9 @@ function trackerCalendar(k, month, title, year, cells) {
   const sel = inMonth ? ui.calDay : (today().startsWith(month) ? today() : month + '-01');
   const grid = cells.map((d) => {
     if (!d) return '<span></span>';
-    const v = d > today() ? 0 : dayValue(k, d);
-    const bg = d > today() ? '#F6F3EE' : shade(k, d, v);
-    const dark = v && (bg === t.shades[2] || bg === t.shades[3]);
-    return `<button class="cell" data-act="calDay" data-val="${d}" style="background:${bg};color:${dark ? '#fff' : d > today() ? '#A8A196' : '#1F1D1A'};${d === sel ? 'outline:2px solid #1F1D1A' : ''}"><span>${Number(d.slice(8))}</span><span>${v ? (k === 'share' ? 'post' : v + 'm') : ''}</span></button>`;
+    const future = d > today(), v = future ? 0 : dayValue(k, d);
+    const met = v >= (k === 'share' ? 1 : Store.goal(k, d));
+    return `<button class="cell" data-act="calDay" data-val="${d}" style="background:${v ? t.light : future ? '#F6F3EE' : '#EFEBE4'};color:${future ? '#A8A196' : '#1F1D1A'};${d === sel ? 'outline:2px solid #1F1D1A' : ''}"><span>${Number(d.slice(8))}</span><span class="face${met ? '' : ' faded'}" aria-hidden="true">${v ? EMOJI[k] : ''}</span><span>${v && k !== 'share' ? v + 'm' : ''}</span></button>`;
   }).join('');
   const entries = Store.all(k).filter((e) => e.day.startsWith(month));
   const total = k === 'share' ? entries.length + ' posts' : dur(sum(entries));
@@ -281,6 +281,7 @@ function trackerCalendar(k, month, title, year, cells) {
   const href = { meditation: '#meditate', movement: '#movement', reading: '#reading', share: '#shares' }[k];
   return `${back('#calendar', 'all trackers')}${monthHead(t.label, title + ' ' + year)}
   <div class="card" style="padding:14px 10px;gap:6px"><div class="grid7 tag" style="text-align:center">${'MTWTFSS'.split('').map((c) => `<span>${c}</span>`).join('')}</div><div class="grid7">${grid}</div></div>
+  <p class="muted" style="font-size:13px">${k === 'share' ? EMOJI[k] + ' a day you shared' : EMOJI[k] + ' goal met · faded = under goal'} · tap a day to see it</p>
   <div class="card"><b>${shortDay(sel)}</b>${dayEntries.map((e) => entryRow(e)).join('') || '<span class="muted">nothing logged</span>'}</div>
   <div class="banner between"><span>this month</span><span>${total}</span></div>
   <a class="btn" href="${href}">${k === 'share' ? 'see your shares' : 'go to ' + t.label}</a>`;
