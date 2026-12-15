@@ -120,10 +120,12 @@ function meditate() {
 function movement() {
   const kinds = ['walk', 'yoga', 'run', 'gym', 'dance', 'other'];
   const kind = draft('movement.activity', 'yoga');
+  const own = [...new Set(Store.all('movement').map((e) => e.activity).filter((a) => a && !kinds.includes(a)))].slice(0, 20);
+  const otherBox = kind === 'other' ? `<input data-draft="movement.other" list="activities" aria-label="what did you do?" placeholder="what did you do?" value="${esc(draft('movement.other', ''))}"><datalist id="activities">${own.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>` : '';
   return `${back('#home', 'today')}<h1>movement</h1>
   <div class="card">${progress('movement')}</div>
   <div class="card"><b>log movement</b><div class="grid2">${dayField('movement')}${timeField('movement')}</div>${minuteChips('movement', [15, 30, 45, 60, 90])}
-    <div class="label">what</div><div class="chips">${kinds.map((k) => `<button class="chip ${k === kind ? 'on' : ''}" data-act="pick" data-key="movement.activity" data-val="${k}">${k}</button>`).join('')}</div>
+    <div class="label">what</div><div class="chips">${kinds.map((k) => `<button class="chip ${k === kind ? 'on' : ''}" data-act="pick" data-key="movement.activity" data-val="${k}">${k}</button>`).join('')}</div>${otherBox}
     <label class="field">note (optional)<textarea data-draft="movement.note" placeholder="how did it feel?">${esc(draft('movement.note', ''))}</textarea></label>
     <button class="btn dark" data-act="log" data-tracker="movement">log it</button></div>
   ${recent('movement')}`;
@@ -369,6 +371,12 @@ function render() {
   if (changed) window.scrollTo(0, 0);
 }
 
+/* "other" takes whatever you type; left empty it stays "other". */
+function activityName() {
+  const kind = draft('movement.activity', 'yoga');
+  return kind === 'other' ? draft('movement.other', '').trim() || 'other' : kind;
+}
+
 function logByHand(tracker) {
   if (tracker === 'share') {
     const link = cleanLink(draft('share.link', ''));
@@ -384,8 +392,8 @@ function logByHand(tracker) {
   if (day > today()) return alert('That day is in the future.');
   const time = draft(tracker + '.time', '');
   if (day === today() && time && time > localStr(new Date()).slice(11, 16)) return alert('That time is in the future.');
-  Store.add({ tracker, day, minutes, ...timesFor(day, time, minutes), note: draft(tracker + '.note', '').trim(), title: tracker === 'reading' ? draft('reading.title', '').trim() : '', activity: tracker === 'movement' ? draft('movement.activity', 'yoga') : '' });
-  ['note', 'title', 'day', 'minutes', 'time'].forEach((k) => delete ui.drafts[tracker + '.' + k]);
+  Store.add({ tracker, day, minutes, ...timesFor(day, time, minutes), note: draft(tracker + '.note', '').trim(), title: tracker === 'reading' ? draft('reading.title', '').trim() : '', activity: tracker === 'movement' ? activityName() : '' });
+  ['note', 'title', 'day', 'minutes', 'time', 'other'].forEach((k) => delete ui.drafts[tracker + '.' + k]);
   render();
 }
 
