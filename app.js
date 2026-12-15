@@ -118,7 +118,7 @@ function meditate() {
     <button class="btn dark" data-act="log" data-tracker="meditation">log sit</button></div>`;
 }
 function movement() {
-  const kinds = ['walk', 'yoga', 'run', 'gym', 'dance', 'other'];
+  const kinds = ['yoga', 'barre', 'pilates', 'aerial', 'run', 'gym', 'other'];
   const kind = draft('movement.activity', 'yoga');
   const own = [...new Set(Store.all('movement').map((e) => e.activity).filter((a) => a && !kinds.includes(a)))].slice(0, 20);
   const otherBox = kind === 'other' ? `<input data-draft="movement.other" list="activities" aria-label="what did you do?" placeholder="what did you do?" value="${esc(draft('movement.other', ''))}"><datalist id="activities">${own.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>` : '';
