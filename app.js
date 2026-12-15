@@ -37,8 +37,6 @@ function progress(tracker) {
 function home() {
   const day = today(), d = new Date();
   const keys = Object.keys(TRACKERS);
-  const left = keys.filter((k) => Store.fraction(k, day) < 1).length;
-  const words = ['no', 'one', 'two', 'three', 'four'];
   const radii = [88, 70, 52, 34];
   const rings = keys.map((k, i) => {
     const t = TRACKERS[k], r = radii[i], c = 2 * Math.PI * r, f = Store.fraction(k, day);
@@ -52,8 +50,7 @@ function home() {
   }).join('');
   const name = Store.data.settings.name;
   return `<div><div class="label">${WEEKDAYS[d.getDay()]} · ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}</div>
-  <h1 style="font-size:40px">hi${name ? ', ' + esc(name) : ''}</h1>
-  <p class="muted" style="font-size:16px">${left ? words[left] + ' ring' + (left > 1 ? 's' : '') + ' to go.' : 'all rings closed.'}</p></div>
+  <h1 style="font-size:40px">hi${name ? ', ' + esc(name) : ''}</h1></div>
   ${runningBanner()}
   <div class="card">
     <svg width="200" height="200" viewBox="0 0 200 200" style="align-self:center" role="img" aria-label="today's rings"><g transform="rotate(-90 100 100)" fill="none" stroke-linecap="round" stroke-width="14">${rings}</g></svg>
