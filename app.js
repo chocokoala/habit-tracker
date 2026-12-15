@@ -410,7 +410,7 @@ const ACTIONS = {
   },
   log: (el) => logByHand(el.dataset.tracker),
   pick(el) { ui.drafts[el.dataset.key] = el.dataset.val; render(); },
-  gong() { Store.data.settings.gong = !Store.data.settings.gong; Store.persist(); render(); },
+  gong() { Store.setSetting('gong', !Store.data.settings.gong); render(); },
   goal(el) {
     const k = el.dataset.tracker, step = k === 'share' ? 1 : 5;
     Store.setGoal(k, Math.max(step, Store.goal(k, today()) + step * Number(el.dataset.val)));
@@ -463,6 +463,7 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
+  if (el.dataset.setting) return Store.setSetting(el.dataset.setting, el.value.trim());
   if (el.dataset.act !== 'import' || !el.files[0]) return;
   try {
     const added = Store.importData(JSON.parse(await el.files[0].text()));
@@ -485,6 +486,7 @@ document.addEventListener('submit', (ev) => {
 
 window.addEventListener('hashchange', render);
 window.addEventListener('online', () => Store.sync());
+window.addEventListener('focus', () => Store.sync());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); Store.sync(); render(); } });
 setInterval(() => { const c = document.getElementById('clock'); if (c && Store.data.timer) c.textContent = clock(elapsed()); }, 500);
 

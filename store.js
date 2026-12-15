@@ -72,6 +72,21 @@ const Store = {
     this.persist(); this.sync();
   },
 
+  /* Name and gong follow you between devices. They ride in the Goals tab of the sheet,
+     as rows with tracker "setting" and the value in the "from" column. */
+  setSetting(name, value) {
+    const id = 'setting@' + name;
+    this.data.settings[name] = value;
+    this.data.goals[id] = { id, tracker: 'setting', from: String(value), value: 0, updated_at: new Date().toISOString() };
+    this.data.pendingGoals[id] = true;
+    this.persist(); this.sync();
+  },
+  applySettings() {
+    const d = this.data, name = d.goals['setting@name'], gong = d.goals['setting@gong'];
+    if (name) d.settings.name = name.from;
+    if (gong) d.settings.gong = gong.from === 'true';
+  },
+
   minutesOn(tracker, day) { return this.all(tracker).filter((e) => e.day === day).reduce((s, e) => s + Number(e.minutes || 0), 0); },
   sharesInWeek(day) { const a = weekStart(day), b = addDays(a, 6); return this.all('share').filter((e) => e.day >= a && e.day <= b).length; },
   fraction(tracker, day) {
@@ -96,8 +111,9 @@ const Store = {
       this.data.pending[e.id] = true;
       added++;
     });
-    if (obj.name && !this.data.settings.name) this.data.settings.name = String(obj.name);
-    this.persist(); this.sync();
+    this.persist();
+    if (obj.name && !this.data.settings.name) this.setSetting('name', String(obj.name));
+    this.sync();
     return added;
   },
 
@@ -141,6 +157,10 @@ const Store = {
     (out.entries || []).forEach((e) => { if (!d.pending[e.id]) d.entries[e.id] = e; });
     (out.goals || []).forEach((g) => { if (!d.pendingGoals[g.id]) d.goals[g.id] = g; });
     d.settings.sheetUrl = out.sheetUrl || d.settings.sheetUrl;
+    this.applySettings();
     this.persist();
+    /* A choice made before settings synced gets sent up once, if the sheet has none. */
+    if (!d.goals['setting@name'] && d.settings.name) this.setSetting('name', d.settings.name);
+    if (!d.goals['setting@gong'] && !d.settings.gong) this.setSetting('gong', false);
   }
 };
