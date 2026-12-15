@@ -127,7 +127,7 @@ function movement() {
   <div class="card"><b>log movement</b><div class="grid2">${dayField('movement')}${timeField('movement')}</div>${minuteChips('movement', [15, 30, 45, 60, 90])}
     <div class="label">what</div><div class="chips">${kinds.map((k) => `<button class="chip ${k === kind ? 'on' : ''}" data-act="pick" data-key="movement.activity" data-val="${k}">${k}</button>`).join('')}</div>${otherBox}
     <label class="field">note (optional)<textarea data-draft="movement.note" placeholder="how did it feel?">${esc(draft('movement.note', ''))}</textarea></label>
-    <button class="btn dark" data-act="log" data-tracker="movement">log it</button></div>
+    <button class="btn dark" data-act="log" data-tracker="movement">log movement</button></div>
   ${recent('movement')}`;
 }
 function reading() {
@@ -136,7 +136,7 @@ function reading() {
   <div class="card panel"><b>read without the timer?</b><div class="grid2">${dayField('reading')}${timeField('reading')}</div>${minuteChips('reading', [10, 20, 30, 45, 60])}
     ${titleField(draft('reading.title', ''), 'data-draft="reading.title"')}
     <label class="field">note (optional)<textarea data-draft="reading.note" placeholder="a line you liked?">${esc(draft('reading.note', ''))}</textarea></label>
-    <button class="btn dark" data-act="log" data-tracker="reading">log it</button></div>
+    <button class="btn dark" data-act="log" data-tracker="reading">log reading</button></div>
   ${recent('reading')}`;
 }
 
@@ -170,11 +170,13 @@ function unlockAudio() {
   const C = window.AudioContext || window.webkitAudioContext;
   if (!C) return;
   if (!audio) audio = new C();
-  if (audio.state === 'suspended') audio.resume();
+  /* iPhone: play even when the ring/silent switch is on silent, and wake audio after a screen lock. */
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  if (audio.state !== 'running') audio.resume();
 }
 function gong() {
   if (!audio) return;
-  [[196, 0.5], [392.5, 0.25], [529, 0.15], [811, 0.08]].forEach(([f, v]) => {
+  [[196, 0.3], [392.5, 0.35], [529, 0.22], [811, 0.12]].forEach(([f, v]) => {
     const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
     o.frequency.value = f;
     g.gain.setValueAtTime(0.001, t);
@@ -430,7 +432,12 @@ const ACTIONS = {
   },
   log: (el) => logByHand(el.dataset.tracker),
   pick(el) { ui.drafts[el.dataset.key] = el.dataset.val; render(); },
-  gong() { Store.setSetting('gong', !Store.data.settings.gong); render(); },
+  gong() {
+    const on = !Store.data.settings.gong;
+    Store.setSetting('gong', on);
+    if (on) { unlockAudio(); gong(); }
+    render();
+  },
   goal(el) {
     const k = el.dataset.tracker, step = k === 'share' ? 1 : 5;
     Store.setGoal(k, Math.max(step, Store.goal(k, today()) + step * Number(el.dataset.val)));
