@@ -330,7 +330,7 @@ function profile() {
   const link = (href, label, right) => `<a class="between" href="${href}"><b style="font-size:15px">${label}</b><span class="muted">${right || ''} →</span></a>`;
   return `<div><h1>${esc(s.name || 'profile')}</h1>${first ? `<span class="muted">tracking since ${MONTHS[Number(first.slice(5, 7)) - 1].slice(0, 3)} ${first.slice(0, 4)}</span>` : ''}</div>
   <div class="card"><span class="label">goals</span>${goals}<span class="muted" style="font-size:12px">a new goal counts from today. past days keep their old goal.</span></div>
-  <div class="list">${link('#journal/meditation', 'meditation journal')}${link('#shares', 'your shares', Store.all('share').length + ' posts')}${link('#movement', 'movement history')}${link('#reading', 'reading history')}</div>
+  <div class="list">${link('#journal/meditation', 'meditation journal')}${link('#shares', 'your shares')}${link('#movement', 'movement history')}${link('#reading', 'reading history')}</div>
   <div class="card"><div class="between"><b style="font-size:15px">gong at end of sit</b><button class="chip" data-act="gong">${s.gong ? 'on' : 'off'}</button></div>
     <label class="field">your name<input data-setting="name" value="${esc(s.name)}" placeholder="name"></label></div>
   <div class="card"><span class="label">google sheet</span><span class="muted">${SYNC_TEXT[Store.syncState]}${Store.connected() && waiting ? ' ' + waiting + ' waiting.' : ''}</span>
