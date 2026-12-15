@@ -79,6 +79,13 @@ function openTimerCard(tracker) {
 }
 function draft(key, fallback) { return ui.drafts[key] !== undefined ? ui.drafts[key] : fallback; }
 const dayField = (k) => `<label class="field">day<input type="date" data-draft="${k}.day" max="${today()}" value="${esc(draft(k + '.day', today()))}"></label>`;
+const timeField = (k) => `<label class="field">time (optional)<input type="time" data-draft="${k}.time" value="${esc(draft(k + '.time', ''))}"></label>`;
+/* Start and end of an entry whose time you typed in. No time given, no times stored. */
+function timesFor(day, time, minutes) {
+  if (!time) return { start_local: '', end_local: '' };
+  const start = new Date(day + 'T' + time + ':00');
+  return { start_local: localStr(start), end_local: localStr(new Date(start.getTime() + minutes * 60000)) };
+}
 function minuteChips(tracker, options) {
   const chosen = Number(draft(tracker + '.minutes', 30));
   return `<div class="label">minutes</div><div class="chips">${options.map((m) => `<button class="chip ${m === chosen ? 'on' : ''}" data-act="pick" data-key="${tracker}.minutes" data-val="${m}">${m}</button>`).join('')}
@@ -105,7 +112,8 @@ function meditate() {
   <a class="link" style="align-self:flex-end" href="#journal/meditation">every sit + journal →</a>
   <div class="card">${progress('meditation')}${todays.map((e) => entryRow(e)).join('')}</div>
   <div class="card panel"><b>sat without the timer?</b>
-    <div class="grid2">${dayField('meditation')}<label class="field">minutes<input type="number" inputmode="numeric" min="1" max="1440" data-draft="meditation.minutes" value="${esc(draft('meditation.minutes', 20))}"></label></div>
+    <div class="grid2">${dayField('meditation')}${timeField('meditation')}</div>
+    <label class="field">minutes<input type="number" inputmode="numeric" min="1" max="1440" data-draft="meditation.minutes" value="${esc(draft('meditation.minutes', 20))}"></label>
     <label class="field">journal<textarea data-draft="meditation.note" placeholder="how was it?">${esc(draft('meditation.note', ''))}</textarea></label>
     <button class="btn dark" data-act="log" data-tracker="meditation">log sit</button></div>`;
 }
@@ -114,7 +122,7 @@ function movement() {
   const kind = draft('movement.activity', 'yoga');
   return `${back('#home', 'today')}<h1>movement</h1>
   <div class="card">${progress('movement')}</div>
-  <div class="card"><b>log movement</b>${dayField('movement')}${minuteChips('movement', [15, 30, 45, 60, 90])}
+  <div class="card"><b>log movement</b><div class="grid2">${dayField('movement')}${timeField('movement')}</div>${minuteChips('movement', [15, 30, 45, 60, 90])}
     <div class="label">what</div><div class="chips">${kinds.map((k) => `<button class="chip ${k === kind ? 'on' : ''}" data-act="pick" data-key="movement.activity" data-val="${k}">${k}</button>`).join('')}</div>
     <label class="field">note (optional)<textarea data-draft="movement.note" placeholder="how did it feel?">${esc(draft('movement.note', ''))}</textarea></label>
     <button class="btn dark" data-act="log" data-tracker="movement">log it</button></div>
@@ -123,7 +131,7 @@ function movement() {
 function reading() {
   return `${back('#home', 'today')}<h1>reading</h1>${runningBanner()}${openTimerCard('reading')}
   <div class="card">${progress('reading')}</div>
-  <div class="card panel"><b>read without the timer?</b>${dayField('reading')}${minuteChips('reading', [10, 20, 30, 45, 60])}
+  <div class="card panel"><b>read without the timer?</b><div class="grid2">${dayField('reading')}${timeField('reading')}</div>${minuteChips('reading', [10, 20, 30, 45, 60])}
     ${titleField(draft('reading.title', ''), 'data-draft="reading.title"')}
     <label class="field">note (optional)<textarea data-draft="reading.note" placeholder="a line you liked?">${esc(draft('reading.note', ''))}</textarea></label>
     <button class="btn dark" data-act="log" data-tracker="reading">log it</button></div>
@@ -280,7 +288,7 @@ function entryRow(e, showDate) {
   const text = e.note || '';
   const long = text.length > 90, open = ui.open[e.id];
   const bits = [e.method === 'timed' ? 'timed' : 'by hand'];
-  const when = e.method === 'timed' ? clockTime(e.start_local) : '';
+  const when = clockTime(e.start_local);
   const heading = e.title || e.activity || (e.tracker === 'share' ? e.platform : '');
   return `<div class="entry"><div class="row" style="gap:8px"><span class="dot" style="background:${t.color}"></span><b>${e.tracker === 'share' ? 'share' : e.minutes + ' min'}</b><span class="muted">${showDate ? '· ' + shortDay(e.day) : ''}${when ? ' · ' + when : ''}</span><span class="tag">${bits[0]}</span><span class="grow"></span><a class="link noprint" href="#edit/${esc(e.id)}">edit</a></div>
     ${heading ? `<span style="font-size:13px;font-weight:600;color:${t.color}">${esc(heading)}</span>` : ''}
@@ -306,10 +314,12 @@ function edit(id) {
   if (!e) return `${back('#home', 'today')}<p>that entry is gone.</p>`;
   const isShare = e.tracker === 'share';
   const when = e.method === 'timed' ? 'timed ' + clockTime(e.start_local) + ' – ' + clockTime(e.end_local) : 'logged by hand ' + (e.logged_at ? shortDay(e.logged_at.slice(0, 10)) + ' ' + clockTime(e.logged_at) : '');
+  const timeBox = isShare ? '' : `<label class="field">time (optional)<input type="time" name="time" value="${esc((e.start_local || '').slice(11, 16))}"></label>`;
   return `<button class="back" data-act="back">← back</button><h1>edit ${TRACKERS[e.tracker].label}</h1>
   <p class="muted">${esc(when)}${e.tz ? ' · ' + esc(e.tz.replace(/_/g, ' ')) : ''}</p>
   <form class="card" data-id="${esc(e.id)}">
     <label class="field">day<input type="date" name="day" required value="${esc(e.day)}"></label>
+    ${timeBox}
     ${isShare ? `<label class="field">link<input type="url" name="link" value="${esc(e.link)}"></label>` : `<label class="field">minutes<input type="number" name="minutes" min="1" max="1440" required value="${esc(e.minutes)}"></label>`}
     ${e.tracker === 'reading' ? `<label class="field">title<input name="title" value="${esc(e.title)}"></label>` : ''}
     ${e.tracker === 'movement' ? `<label class="field">what<input name="activity" value="${esc(e.activity)}"></label>` : ''}
@@ -372,8 +382,10 @@ function logByHand(tracker) {
   const day = draft(tracker + '.day', today()) || today();
   if (!(minutes >= 1 && minutes <= 1440)) return alert('Enter the minutes, between 1 and 1440.');
   if (day > today()) return alert('That day is in the future.');
-  Store.add({ tracker, day, minutes, note: draft(tracker + '.note', '').trim(), title: tracker === 'reading' ? draft('reading.title', '').trim() : '', activity: tracker === 'movement' ? draft('movement.activity', 'yoga') : '' });
-  ['note', 'title', 'day', 'minutes'].forEach((k) => delete ui.drafts[tracker + '.' + k]);
+  const time = draft(tracker + '.time', '');
+  if (day === today() && time && time > localStr(new Date()).slice(11, 16)) return alert('That time is in the future.');
+  Store.add({ tracker, day, minutes, ...timesFor(day, time, minutes), note: draft(tracker + '.note', '').trim(), title: tracker === 'reading' ? draft('reading.title', '').trim() : '', activity: tracker === 'movement' ? draft('movement.activity', 'yoga') : '' });
+  ['note', 'title', 'day', 'minutes', 'time'].forEach((k) => delete ui.drafts[tracker + '.' + k]);
   render();
 }
 
@@ -479,6 +491,12 @@ document.addEventListener('submit', (ev) => {
     data.link = cleanLink(data.link);
     if (!data.link) return alert('That link does not look right.');
     data.platform = platformOf(data.link);
+  }
+  if ('time' in data) {
+    const old = Store.get(form.dataset.id), time = data.time;
+    delete data.time;
+    /* Leave a timed entry's exact start and end alone unless you changed something. */
+    if (time !== (old.start_local || '').slice(11, 16) || data.day !== old.day || data.minutes !== Number(old.minutes)) Object.assign(data, timesFor(data.day, time, data.minutes));
   }
   Store.update(form.dataset.id, data);
   ACTIONS.back();
