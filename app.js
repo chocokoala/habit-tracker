@@ -79,7 +79,9 @@ function openTimerCard(tracker) {
 }
 function draft(key, fallback) { return ui.drafts[key] !== undefined ? ui.drafts[key] : fallback; }
 const dayField = (k) => `<label class="field">day<input type="date" data-draft="${k}.day" max="${today()}" value="${esc(draft(k + '.day', today()))}"></label>`;
-const timeField = (k) => `<label class="field">time (optional)<input type="time" data-draft="${k}.time" value="${esc(draft(k + '.time', ''))}"></label>`;
+/* Movement fills in the current time on its own; you can change or clear it. */
+const nowHM = () => localStr(new Date()).slice(11, 16);
+const timeField = (k) => `<label class="field">time ${k === 'movement' ? '' : '(optional)'}<input type="time" data-draft="${k}.time" value="${esc(draft(k + '.time', k === 'movement' ? nowHM() : ''))}"></label>`;
 /* Start and end of an entry whose time you typed in. No time given, no times stored. */
 function timesFor(day, time, minutes) {
   if (!time) return { start_local: '', end_local: '' };
@@ -396,7 +398,7 @@ function logByHand(tracker) {
   const day = draft(tracker + '.day', today()) || today();
   if (!(minutes >= 1 && minutes <= 1440)) return alert('Enter the minutes, between 1 and 1440.');
   if (day > today()) return alert('That day is in the future.');
-  const time = draft(tracker + '.time', '');
+  const time = draft(tracker + '.time', tracker === 'movement' ? nowHM() : '');
   if (day === today() && time && time > localStr(new Date()).slice(11, 16)) return alert('That time is in the future.');
   Store.add({ tracker, day, minutes, ...timesFor(day, time, minutes), note: draft(tracker + '.note', '').trim(), title: tracker === 'reading' ? draft('reading.title', '').trim() : '', activity: tracker === 'movement' ? activityName() : '' });
   ['note', 'title', 'day', 'minutes', 'time', 'other'].forEach((k) => delete ui.drafts[tracker + '.' + k]);
