@@ -141,23 +141,26 @@ function reading() {
 }
 
 /* ---------- timer ---------- */
-const elapsed = () => Store.data.timer ? Math.max(0, Math.floor((Date.now() - Store.data.timer.start) / 1000)) : 0;
+/* Time that counts: wall time since the start, minus any pauses (reading can pause). */
+const activeMs = (t, now) => Math.max(0, (now || Date.now()) - t.start - (t.pausedTotal || 0) - (t.pausedAt ? (now || Date.now()) - t.pausedAt : 0));
+const elapsed = () => Store.data.timer ? Math.floor(activeMs(Store.data.timer) / 1000) : 0;
 function timer() {
   const t = Store.data.timer;
   if (!t) { location.replace(Store.data.unsaved ? '#save' : '#home'); return ''; }
   const sit = t.tracker === 'meditation';
   return `<div class="full ${sit ? 'night' : ''}">
-    <span class="label">${sit ? 'open sit · ' + (Store.data.settings.gong ? '🔔 gong on' : '🔕 gong off') : 'reading'}</span>
+    <span class="label">${sit ? 'open sit · ' + (Store.data.settings.gong ? '🔔 gong on' : '🔕 gong off') : t.pausedAt ? 'reading · paused' : 'reading'}</span>
     <div class="circle" id="clock">${clock(elapsed())}</div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:16px">
-      <span class="muted">${'wakeLock' in navigator ? 'your screen stays on while the timer runs.' : 'it keeps counting even if the screen locks.'}</span>
+      <span class="muted">${t.pausedAt ? 'paused. the clock is stopped until you resume.' : 'wakeLock' in navigator ? 'your screen stays on while the timer runs.' : 'it keeps counting even if the screen locks.'}</span>
+      ${sit ? '' : `<button class="btn" data-act="pause">${t.pausedAt ? 'resume' : 'pause'}</button>`}
       <button class="btn ${sit ? '' : 'dark'}" data-act="stop">${sit ? 'end sitting' : 'stop reading'}</button></div></div>`;
 }
 function save() {
   const u = Store.data.unsaved;
   if (!u) { location.replace(Store.data.timer ? '#timer' : '#home'); return ''; }
   const sit = u.tracker === 'meditation';
-  const secs = Math.round((u.end - u.start) / 1000), mins = Math.max(1, Math.round(secs / 60));
+  const secs = Math.round(activeMs(u, u.end) / 1000), mins = Math.max(1, Math.round(secs / 60));
   return `<div class="card" style="align-items:center"><span class="label">you ${sit ? 'sat' : 'read'} for</span><div class="big" style="font-size:64px">${clock(secs)}</div><span>log <b>${mins} min</b>?</span></div>
   ${sit ? '' : titleField(u.title || '', 'data-unsaved="title"')}
   <label class="field">${sit ? 'journal' : 'note (optional)'}<textarea data-unsaved="note" style="min-height:150px" placeholder="${sit ? 'how was it? object, distractions, quality, questions' : 'a line you liked?'}">${esc(u.note || '')}</textarea></label>
@@ -411,11 +414,20 @@ const ACTIONS = {
     location.hash = Store.data.timer ? '#timer' : '#save';
     keepAwake();
   },
+  pause() {
+    const t = Store.data.timer;
+    if (!t || t.tracker === 'meditation') return;
+    if (t.pausedAt) { t.pausedTotal = (t.pausedTotal || 0) + Date.now() - t.pausedAt; t.pausedAt = 0; keepAwake(); }
+    else { t.pausedAt = Date.now(); letSleep(); }
+    Store.persist(); render();
+  },
   stop() {
     unlockAudio();
     const t = Store.data.timer;
     if (!t) return;
     Store.data.unsaved = Object.assign({ end: Date.now() }, t);
+    const u = Store.data.unsaved;
+    if (u.pausedAt) { u.pausedTotal = (u.pausedTotal || 0) + u.end - u.pausedAt; u.pausedAt = 0; }
     Store.data.timer = null;
     Store.persist(); letSleep();
     if (t.tracker === 'meditation' && Store.data.settings.gong) gong();
@@ -426,7 +438,7 @@ const ACTIONS = {
     if (!u) return;
     const start = new Date(u.start), end = new Date(u.end);
     Store.data.unsaved = null;
-    Store.add({ tracker: u.tracker, day: dayStr(start), minutes: Math.max(1, Math.round((u.end - u.start) / 60000)), method: 'timed', start_local: localStr(start), end_local: localStr(end), tz: u.tz || timeZone(), note: (u.note || '').trim(), title: (u.title || '').trim() });
+    Store.add({ tracker: u.tracker, day: dayStr(start), minutes: Math.max(1, Math.round(activeMs(u, u.end) / 60000)), method: 'timed', start_local: localStr(start), end_local: localStr(end), tz: u.tz || timeZone(), note: (u.note || '').trim(), title: (u.title || '').trim() });
     location.hash = u.tracker === 'meditation' ? '#meditate' : '#reading';
   },
   discard() {
