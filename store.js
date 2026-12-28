@@ -7,6 +7,14 @@ const TRACKERS = {
   share: { label: 'shares', color: '#C93A6E', light: '#F8DCE6', shades: ['#F8DCE6', '#E9A2BC', '#D96E95', '#C93A6E'], goal: 3, unit: ' / week' }
 };
 
+/* Work trackers: time only, no rings and no goals. They live on the work tab. */
+const WORK = {
+  work: { label: 'work', color: '#2F7BF6', light: '#DCE9FF', start: 'start work', verb: 'worked', hint: 'project or task' },
+  writing: { label: 'writing', color: '#7BC62D', light: '#E7F6CE', start: 'start writing', verb: 'wrote', hint: 'piece or chapter' },
+  memoir: { label: 'memoir', color: '#F49AB8', light: '#FDE3EC', start: 'start memoir', verb: 'wrote memoir', hint: 'chapter or section' }
+};
+const KINDS = Object.assign({}, TRACKERS, WORK);
+
 const pad = (n) => String(n).padStart(2, '0');
 const dayStr = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const localStr = (d) => dayStr(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
@@ -44,7 +52,7 @@ const Store = {
   /* A new entry records when it was logged and in which time zone. */
   add(fields) {
     const now = new Date();
-    const e = Object.assign({ id: newId(), day: today(), minutes: 0, method: 'hand', start_local: '', end_local: '', logged_at: localStr(now), tz: timeZone(), saved_utc: now.toISOString(), note: '', title: '', activity: '', link: '', platform: '', deleted: false }, fields);
+    const e = Object.assign({ id: newId(), day: today(), minutes: 0, method: 'hand', start_local: '', end_local: '', logged_at: localStr(now), tz: timeZone(), saved_utc: now.toISOString(), note: '', title: '', activity: '', link: '', platform: '', words: '', deleted: false }, fields);
     e.updated_at = now.toISOString();
     this.data.entries[e.id] = e;
     this.data.pending[e.id] = true;
@@ -106,7 +114,7 @@ const Store = {
     if (!obj || !Array.isArray(obj.entries)) throw new Error('This file has no entries in it.');
     let added = 0;
     obj.entries.forEach((e) => {
-      if (!e.id || !TRACKERS[e.tracker] || !/^\d{4}-\d{2}-\d{2}$/.test(e.day) || this.data.entries[e.id]) return;
+      if (!e.id || !KINDS[e.tracker] || !/^\d{4}-\d{2}-\d{2}$/.test(e.day) || this.data.entries[e.id]) return;
       this.data.entries[e.id] = Object.assign({ deleted: false, updated_at: e.saved_utc || new Date().toISOString() }, e);
       this.data.pending[e.id] = true;
       added++;
@@ -142,7 +150,8 @@ const Store = {
       const out = await res.json();
       if (!out.ok) { this.setSync(out.error === 'bad key' ? 'badkey' : 'error'); return false; }
       this.merge(out, sent, sentGoals);
-      this.setSync('synced');
+      /* A sheet script from before the work tab ignores work entries: keep them waiting. */
+      this.setSync((out.v || 1) < 2 && sent.some((e) => WORK[e.tracker]) ? 'oldscript' : 'synced');
       return true;
     } catch (e) {
       this.setSync('waiting');
@@ -152,7 +161,7 @@ const Store = {
   merge(out, sent, sentGoals) {
     const d = this.data;
     const clear = (pending, local, list) => list.forEach((x) => { if (local[x.id] && local[x.id].updated_at === x.updated_at) delete pending[x.id]; });
-    clear(d.pending, d.entries, sent);
+    clear(d.pending, d.entries, sent.filter((e) => !WORK[e.tracker] || out.v >= 2));
     clear(d.pendingGoals, d.goals, sentGoals);
     (out.entries || []).forEach((e) => { if (!d.pending[e.id]) d.entries[e.id] = e; });
     (out.goals || []).forEach((g) => { if (!d.pendingGoals[g.id]) d.goals[g.id] = g; });

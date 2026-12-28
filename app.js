@@ -17,11 +17,12 @@ const ICONS = {
   today: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/>',
   sit: '<circle cx="12" cy="5" r="2.2"/><path d="M12 8v5M7 11l5 2 5-2M4 19c3-3 13-3 16 0"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  work: '<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M4 13h16"/>',
   profile: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>'
 };
-const NAV = [['today', '#home'], ['sit', '#meditate'], ['calendar', '#calendar'], ['profile', '#profile']];
-function drawTabs(route) {
-  const active = { home: 'today', meditate: 'sit', calendar: 'calendar', profile: 'profile', journal: 'profile' }[route];
+const NAV = [['today', '#home'], ['sit', '#meditate'], ['work', '#work'], ['calendar', '#calendar'], ['profile', '#profile']];
+function drawTabs(route, work) {
+  const active = work ? 'work' : { home: 'today', meditate: 'sit', calendar: 'calendar', profile: 'profile', journal: 'profile' }[route];
   tabsEl.innerHTML = NAV.map(([n, h]) => `<a href="${h}" class="${n === active ? 'on' : ''}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg><span>${n}</span></a>`).join('');
 }
 
@@ -63,8 +64,9 @@ function home() {
 }
 function runningBanner() {
   const t = Store.data.timer, u = Store.data.unsaved;
-  if (t) return `<a class="banner" href="#timer">${t.tracker === 'meditation' ? 'sit' : 'reading'} in progress →</a>`;
-  if (u) return `<a class="banner" href="#save">you have an unsaved ${u.tracker === 'meditation' ? 'sit' : 'reading session'} →</a>`;
+  const name = (k) => k === 'meditation' ? 'sit' : k;
+  if (t) return `<a class="banner" href="#timer">${name(t.tracker)} in progress →</a>`;
+  if (u) return `<a class="banner" href="#save">you have an unsaved ${name(u.tracker)} session →</a>`;
   return '';
 }
 
@@ -74,14 +76,15 @@ function openTimerCard(tracker) {
   return `<div class="card" style="align-items:center">
     <div class="between" style="align-self:stretch"><span class="label">open timer</span>${tracker === 'meditation' ? `<button class="chip" data-act="gong" style="${gong ? 'background:#E8F4E8;border-color:#E8F4E8;color:#3B7A3B' : ''}">${gong ? '🔔' : '🔕'} gong ${gong ? 'on' : 'off'}</button>` : ''}</div>
     <div class="big">00:00</div>
-    <button class="btn dark" data-act="start" data-tracker="${tracker}">${tracker === 'meditation' ? 'start sitting' : 'start reading'}</button>
-    <span class="muted">counts up until you end it</span></div>`;
+    <button class="btn dark" data-act="start" data-tracker="${tracker}">${tracker === 'meditation' ? 'start sitting' : WORK[tracker] ? WORK[tracker].start : 'start reading'}</button>
+    <span class="muted">${tracker === 'meditation' ? 'counts up until you end it' : 'counts up until you stop it. you can pause.'}</span></div>`;
 }
 function draft(key, fallback) { return ui.drafts[key] !== undefined ? ui.drafts[key] : fallback; }
 const dayField = (k) => `<label class="field">day<input type="date" data-draft="${k}.day" max="${today()}" value="${esc(draft(k + '.day', today()))}"></label>`;
 /* Movement fills in the current time on its own; you can change or clear it. */
 const nowHM = () => localStr(new Date()).slice(11, 16);
-const timeField = (k) => `<label class="field">time ${k === 'movement' ? '' : '(optional)'}<input type="time" data-draft="${k}.time" value="${esc(draft(k + '.time', k === 'movement' ? nowHM() : ''))}"></label>`;
+const autoTime = (k) => k === 'movement' || !!WORK[k];
+const timeField = (k) => `<label class="field">time ${autoTime(k) ? '' : '(optional)'}<input type="time" data-draft="${k}.time" value="${esc(draft(k + '.time', autoTime(k) ? nowHM() : ''))}"></label>`;
 /* Start and end of an entry whose time you typed in. No time given, no times stored. */
 function timesFor(day, time, minutes) {
   if (!time) return { start_local: '', end_local: '' };
@@ -100,7 +103,7 @@ function titleField(value, attrs) {
 function recent(tracker) {
   const list = Store.all(tracker).slice(0, 5);
   if (!list.length) return '';
-  return `<div class="label">recent</div><div class="list">${list.map((e) => `<a class="between" href="#edit/${esc(e.id)}"><b style="font-size:15px">${esc(e.activity || e.title || tracker)} · ${e.minutes} min</b><span class="muted">${shortDay(e.day)}</span></a>`).join('')}</div>
+  return `<div class="label">recent</div><div class="list">${list.map((e) => `<a class="between" href="#edit/${esc(e.id)}"><b style="font-size:15px">${esc(e.activity || e.title || tracker)} · ${e.minutes} min${e.words ? ' · ' + esc(e.words) + ' words' : ''}</b><span class="muted">${shortDay(e.day)}</span></a>`).join('')}</div>
   <a class="link" href="#journal/${tracker}">all ${tracker} entries →</a>`;
 }
 
@@ -142,6 +145,47 @@ function reading() {
   ${recent('reading')}`;
 }
 
+/* ---------- work tab ---------- */
+const weekMinutes = (k, ws) => Store.all(k).filter((e) => e.day >= ws && e.day <= addDays(ws, 6)).reduce((s, e) => s + Number(e.minutes || 0), 0);
+const hoursLabel = (m) => { if (!m) return ''; const h = Math.round(m / 6) / 10; return h + 'h'; };
+function workHome() {
+  const d = new Date(), day = today(), ws = weekStart(day), keys = Object.keys(WORK);
+  const todayMin = (k) => Store.minutesOn(k, day);
+  const total = keys.reduce((s, k) => s + todayMin(k), 0);
+  const bar = total ? keys.filter((k) => todayMin(k)).map((k) => `<div style="flex:${todayMin(k)};background:${WORK[k].color}"></div>`).join('') : '';
+  const rows = keys.map((k) => `<div class="row" style="padding:12px 0;${k === 'memoir' ? '' : 'border-bottom:1px solid var(--soft)'}"><span class="dot" style="background:${WORK[k].color};width:12px;height:12px"></span>
+    <a class="grow" href="#log/${k}" style="display:flex;flex-direction:column;gap:2px"><b style="font-size:16px">${k}</b><span class="muted" style="font-size:13px">${dur(todayMin(k))} today · ${dur(weekMinutes(k, ws))} this week</span></a>
+    <button class="btn dark" data-act="start" data-tracker="${k}" style="min-height:44px;padding:0 18px;font-size:14px">start</button></div>`).join('');
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(ws, i));
+  const sums = days.map((x) => keys.reduce((s, k) => s + Store.minutesOn(k, x), 0));
+  const top = Math.max(60, ...sums);
+  const cols = days.map((x, i) => `<div class="${x === day ? 'now' : ''}"><small>${hoursLabel(sums[i])}</small><div class="col">${keys.map((k) => { const m = Store.minutesOn(k, x); return m ? `<div style="height:${Math.max(3, Math.round(m / top * 116))}px;background:${WORK[k].color}"></div>` : ''; }).join('')}</div><span>${'MTWTFSS'[i]}</span></div>`).join('');
+  const weekTotal = sums.reduce((a, b) => a + b, 0);
+  return `<div><div class="label">${WEEKDAYS[d.getDay()]} · ${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}</div>
+  <h1 style="font-size:40px">work</h1><span class="muted">time on work and writing. kept apart from your habit rings.</span></div>
+  ${runningBanner()}
+  <div class="card"><div class="between"><span class="label">today</span><b style="font-size:30px;letter-spacing:-1px">${dur(total)}</b></div>
+    <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;background:var(--soft)">${bar}</div>
+    <div>${rows}</div></div>
+  <div class="card"><div class="between"><span class="label">this week</span><b style="font-size:14px">${dur(weekTotal)}</b></div><div class="weekbars">${cols}</div></div>
+  <a class="link" href="#journal/work">every work + writing entry →</a>`;
+}
+function logPage(k) {
+  if (!WORK[k]) k = 'work';
+  const t = WORK[k], day = today(), ws = weekStart(day);
+  const whats = [...new Set(Store.all(k).map((e) => e.title).filter(Boolean))].slice(0, 20);
+  const whatBox = (attrs, value) => `<label class="field">what (optional)<input ${attrs} list="whats" placeholder="${t.hint}" value="${esc(value)}"></label><datalist id="whats">${whats.map((w) => `<option value="${esc(w)}">`).join('')}</datalist>`;
+  const words = (attrs, value) => k === 'memoir' ? `<label class="field">words written (optional)<input type="number" inputmode="numeric" min="0" ${attrs} value="${esc(value)}"></label>` : '';
+  return `${back('#work', 'work')}<h1>${k}</h1>${runningBanner()}${openTimerCard(k)}
+  <div class="grid2">${stat('today', dur(Store.minutesOn(k, day)))}${stat('this week', dur(weekMinutes(k, ws)))}</div>
+  <div class="card panel"><b>${t.verb} without the timer?</b><div class="grid2">${dayField(k)}${timeField(k)}</div>${minuteChips(k, [15, 30, 45, 60, 90])}
+    ${whatBox('data-draft="' + k + '.title"', draft(k + '.title', ''))}${words('data-draft="memoir.words"', draft('memoir.words', ''))}
+    <label class="field">note (optional)<textarea data-draft="${k}.note" placeholder="how did it go?">${esc(draft(k + '.note', ''))}</textarea></label>
+    <button class="btn dark" data-act="log" data-tracker="${k}">log ${k}</button></div>
+  ${recent(k)}`;
+}
+const homeOf = (k) => k === 'meditation' ? '#meditate' : WORK[k] ? '#log/' + k : '#reading';
+
 /* ---------- timer ---------- */
 /* Time that counts: wall time since the start, minus any pauses (reading can pause). */
 const activeMs = (t, now) => Math.max(0, (now || Date.now()) - t.start - (t.pausedTotal || 0) - (t.pausedAt ? (now || Date.now()) - t.pausedAt : 0));
@@ -151,21 +195,25 @@ function timer() {
   if (!t) { location.replace(Store.data.unsaved ? '#save' : '#home'); return ''; }
   const sit = t.tracker === 'meditation';
   return `<div class="full ${sit ? 'night' : ''}">
-    <span class="label">${sit ? 'open sit · ' + (Store.data.settings.gong ? '🔔 gong on' : '🔕 gong off') : t.pausedAt ? 'reading · paused' : 'reading'}</span>
-    <div class="circle" id="clock">${clock(elapsed())}</div>
+    <span class="label">${sit ? 'open sit · ' + (Store.data.settings.gong ? '🔔 gong on' : '🔕 gong off') : t.pausedAt ? t.tracker + ' · paused' : t.tracker}</span>
+    <div class="circle" id="clock"${WORK[t.tracker] ? ` style="border-color:${WORK[t.tracker].color}"` : ''}>${clock(elapsed())}</div>
     <div style="display:flex;flex-direction:column;align-items:center;gap:16px">
       <span class="muted">${t.pausedAt ? 'paused. the clock is stopped until you resume.' : 'wakeLock' in navigator ? 'your screen stays on while the timer runs.' : 'it keeps counting even if the screen locks.'}</span>
       ${sit ? '' : `<button class="btn" data-act="pause">${t.pausedAt ? 'resume' : 'pause'}</button>`}
-      <button class="btn ${sit ? '' : 'dark'}" data-act="stop">${sit ? 'end sitting' : 'stop reading'}</button></div></div>`;
+      <button class="btn ${sit ? '' : 'dark'}" data-act="stop">${sit ? 'end sitting' : 'stop ' + t.tracker}</button></div></div>`;
 }
 function save() {
   const u = Store.data.unsaved;
   if (!u) { location.replace(Store.data.timer ? '#timer' : '#home'); return ''; }
   const sit = u.tracker === 'meditation';
   const secs = Math.round(activeMs(u, u.end) / 1000), mins = Math.max(1, Math.round(secs / 60));
-  return `<div class="card" style="align-items:center"><span class="label">you ${sit ? 'sat' : 'read'} for</span><div class="big" style="font-size:64px">${clock(secs)}</div><span>log <b>${mins} min</b>?</span></div>
-  ${sit ? '' : titleField(u.title || '', 'data-unsaved="title"')}
-  <label class="field">${sit ? 'journal' : 'note (optional)'}<textarea data-unsaved="note" style="min-height:150px" placeholder="${sit ? 'how was it? object, distractions, quality, questions' : 'a line you liked?'}">${esc(u.note || '')}</textarea></label>
+  const verb = sit ? 'sat' : WORK[u.tracker] ? WORK[u.tracker].verb : 'read';
+  const whats = WORK[u.tracker] ? [...new Set(Store.all(u.tracker).map((e) => e.title).filter(Boolean))].slice(0, 20) : [];
+  const extra = u.tracker === 'reading' ? titleField(u.title || '', 'data-unsaved="title"')
+    : WORK[u.tracker] ? `<label class="field">what (optional)<input data-unsaved="title" list="whats" placeholder="${WORK[u.tracker].hint}" value="${esc(u.title || '')}"></label><datalist id="whats">${whats.map((w) => `<option value="${esc(w)}">`).join('')}</datalist>` + (u.tracker === 'memoir' ? `<label class="field">words written (optional)<input type="number" inputmode="numeric" min="0" data-unsaved="words" value="${esc(u.words || '')}"></label>` : '') : '';
+  return `<div class="card" style="align-items:center"><span class="label">you ${verb} for</span><div class="big" style="font-size:64px">${clock(secs)}</div><span>log <b>${mins} min</b>?</span></div>
+  ${extra}
+  <label class="field">${sit ? 'journal' : 'note (optional)'}<textarea data-unsaved="note" style="min-height:150px" placeholder="${sit ? 'how was it? object, distractions, quality, questions' : WORK[u.tracker] ? 'how did it go?' : 'a line you liked?'}">${esc(u.note || '')}</textarea></label>
   <div class="row"><button class="btn dark grow" data-act="keep">save</button><button class="btn" data-act="discard">discard</button></div>`;
 }
 
@@ -294,24 +342,26 @@ function trackerCalendar(k, month, title, year, cells) {
 
 /* ---------- journal + edit ---------- */
 function entryRow(e, showDate) {
-  const t = TRACKERS[e.tracker];
+  const t = KINDS[e.tracker];
   const text = e.note || '';
   const long = text.length > 90, open = ui.open[e.id];
   const bits = [e.method === 'timed' ? 'timed' : 'by hand'];
   const when = clockTime(e.start_local);
   const heading = e.title || e.activity || (e.tracker === 'share' ? e.platform : '');
   return `<div class="entry"><div class="row" style="gap:8px"><span class="dot" style="background:${t.color}"></span><b>${e.tracker === 'share' ? 'share' : e.minutes + ' min'}</b><span class="muted">${showDate ? '· ' + shortDay(e.day) : ''}${when ? ' · ' + when : ''}</span><span class="tag">${bits[0]}</span><span class="grow"></span><a class="link noprint" href="#edit/${esc(e.id)}">edit</a></div>
-    ${heading ? `<span style="font-size:13px;font-weight:600;color:${t.color}">${esc(heading)}</span>` : ''}
+    ${heading || e.words ? `<span style="font-size:13px;font-weight:600;color:${t.color}">${esc(heading)}${e.words ? (heading ? ' · ' : '') + esc(e.words) + ' words' : ''}</span>` : ''}
     ${text ? `<p class="note">${esc(long && !open ? text.slice(0, 88) + '…' : text)}</p>` : ''}
     ${long ? `<button class="link noprint" style="align-self:flex-start" data-act="more" data-val="${esc(e.id)}">${open ? 'show less' : 'read more'}</button>` : ''}</div>`;
 }
 function journal(filter) {
-  const f = ['all', 'meditation', 'movement', 'reading'].includes(filter) ? filter : 'meditation';
-  const list = Store.all(f === 'all' ? null : f).filter((e) => e.tracker !== 'share');
+  const work = !!WORK[filter];
+  const keys = work ? Object.keys(WORK) : ['all', 'meditation', 'movement', 'reading'];
+  const f = keys.includes(filter) ? filter : 'meditation';
+  const list = Store.all(f === 'all' ? null : f).filter((e) => e.tracker !== 'share' && (f !== 'all' || !WORK[e.tracker]));
   const months = [...new Set(list.map((e) => e.day.slice(0, 7)))];
   const sheet = Store.data.settings.sheetUrl;
-  return `${back('#profile', 'profile')}<h1>journal</h1><p class="muted">everything you’ve logged, newest first, with your notes.</p>
-  <div class="chips noprint">${['all', 'meditation', 'movement', 'reading'].map((k) => `<a class="chip row ${k === f ? 'on' : ''}" href="#journal/${k}">${k}</a>`).join('')}</div>
+  return `${work ? back('#work', 'work') : back('#profile', 'profile')}<h1>${work ? 'work log' : 'journal'}</h1><p class="muted">everything you’ve logged, newest first, with your notes.</p>
+  <div class="chips noprint">${keys.map((k) => `<a class="chip row ${k === f ? 'on' : ''}" href="#journal/${k}">${k}</a>`).join('')}</div>
   <div class="grid3">${stat('total', dur(sum(list)))}${stat('days', new Set(list.map((e) => e.day)).size)}${stat('with notes', list.filter((e) => e.note).length)}</div>
   <div class="row noprint">${sheet ? `<a class="btn dark grow" href="${esc(sheet)}" target="_blank" rel="noopener noreferrer">open google sheet ↗</a>` : ''}<button class="btn" data-act="print">print / pdf</button></div>
   ${months.map((mo) => {
@@ -325,7 +375,7 @@ function edit(id) {
   const isShare = e.tracker === 'share';
   const when = e.method === 'timed' ? 'timed ' + clockTime(e.start_local) + ' – ' + clockTime(e.end_local) : 'logged by hand ' + (e.logged_at ? shortDay(e.logged_at.slice(0, 10)) + ' ' + clockTime(e.logged_at) : '');
   const timeBox = isShare ? '' : `<label class="field">time (optional)<input type="time" name="time" value="${esc((e.start_local || '').slice(11, 16))}"></label>`;
-  return `<button class="back" data-act="back">← back</button><h1>edit ${TRACKERS[e.tracker].label}</h1>
+  return `<button class="back" data-act="back">← back</button><h1>edit ${KINDS[e.tracker].label}</h1>
   <p class="muted">${esc(when)}${e.tz ? ' · ' + esc(e.tz.replace(/_/g, ' ')) : ''}</p>
   <form class="card" data-id="${esc(e.id)}">
     <label class="field">day<input type="date" name="day" required value="${esc(e.day)}"></label>
@@ -333,6 +383,8 @@ function edit(id) {
     ${isShare ? `<label class="field">link<input type="url" name="link" value="${esc(e.link)}"></label>` : `<label class="field">minutes<input type="number" name="minutes" min="1" max="1440" required value="${esc(e.minutes)}"></label>`}
     ${e.tracker === 'reading' ? `<label class="field">title<input name="title" value="${esc(e.title)}"></label>` : ''}
     ${e.tracker === 'movement' ? `<label class="field">what<input name="activity" value="${esc(e.activity)}"></label>` : ''}
+    ${WORK[e.tracker] ? `<label class="field">what<input name="title" value="${esc(e.title)}"></label>` : ''}
+    ${e.tracker === 'memoir' ? `<label class="field">words written<input type="number" name="words" min="0" value="${esc(e.words)}"></label>` : ''}
     <label class="field">${isShare ? 'caption' : e.tracker === 'meditation' ? 'journal' : 'note'}<textarea name="note" style="min-height:160px">${esc(e.note)}</textarea></label>
     <button class="btn dark" type="submit">save changes</button>
     <button class="btn danger" type="button" data-act="delete" data-val="${esc(e.id)}">delete entry</button>
@@ -340,7 +392,7 @@ function edit(id) {
 }
 
 /* ---------- profile ---------- */
-const SYNC_TEXT = { off: 'not connected. entries are saved on this phone only.', syncing: 'syncing…', synced: 'synced to your google sheet.', waiting: 'saved on this phone. will sync when online.', badkey: 'the key was not accepted. check it and connect again.', error: 'the sheet returned an error.' };
+const SYNC_TEXT = { off: 'not connected. entries are saved on this phone only.', syncing: 'syncing…', synced: 'synced to your google sheet.', waiting: 'saved on this phone. will sync when online.', badkey: 'the key was not accepted. check it and connect again.', error: 'the sheet returned an error.', oldscript: 'work entries are waiting: the sheet script needs the new version (see SETUP.md).' };
 function profile() {
   const s = Store.data.settings, all = Store.all();
   const first = all.length ? all.reduce((a, e) => e.day < a ? e.day : a, today()) : '';
@@ -350,7 +402,7 @@ function profile() {
   const link = (href, label, right) => `<a class="between" href="${href}"><b style="font-size:15px">${label}</b><span class="muted">${right || ''} →</span></a>`;
   return `<div><h1>${esc(s.name || 'profile')}</h1>${first ? `<span class="muted">tracking since ${MONTHS[Number(first.slice(5, 7)) - 1].slice(0, 3)} ${first.slice(0, 4)}</span>` : ''}</div>
   <div class="card"><span class="label">goals</span>${goals}<span class="muted" style="font-size:12px">a new goal counts from today. past days keep their old goal.</span></div>
-  <div class="list">${link('#journal/meditation', 'meditation journal')}${link('#shares', 'your shares')}${link('#movement', 'movement history')}${link('#reading', 'reading history')}</div>
+  <div class="list">${link('#journal/meditation', 'meditation journal')}${link('#shares', 'your shares')}${link('#movement', 'movement history')}${link('#reading', 'reading history')}${link('#journal/work', 'work + writing log')}</div>
   <div class="card"><div class="between"><b style="font-size:15px">gong at start and end</b><button class="chip" data-act="gong">${s.gong ? 'on' : 'off'}</button></div>
     <label class="field">your name<input data-setting="name" value="${esc(s.name)}" placeholder="name"></label></div>
   <div class="card"><span class="label">google sheet</span><span class="muted">${SYNC_TEXT[Store.syncState]}${Store.connected() && waiting ? ' ' + waiting + ' waiting.' : ''}</span>
@@ -365,17 +417,29 @@ function profile() {
 }
 
 /* ---------- router ---------- */
-const ROUTES = { home, meditate, movement, reading, timer, save, share, shares, calendar, journal, edit, profile };
+const ROUTES = { home, meditate, movement, reading, work: workHome, log: logPage, timer, save, share, shares, calendar, journal, edit, profile };
+/* Work screens get the cooler look and the work tab highlighted. */
+function isWorkRoute(route, arg) {
+  if (route === 'work' || route === 'log') return true;
+  if (route === 'journal') return !!WORK[arg];
+  if (route === 'edit') { const e = Store.get(arg); return !!(e && WORK[e.tracker]); }
+  if (route === 'timer') return !!(Store.data.timer && WORK[Store.data.timer.tracker]);
+  if (route === 'save') return !!(Store.data.unsaved && WORK[Store.data.unsaved.tracker]);
+  return false;
+}
 let current = '';
 function render() {
   const [name, arg] = location.hash.replace(/^#/, '').split('/');
   const route = ROUTES[name] ? name : 'home';
   const changed = current !== location.hash;
   current = location.hash;
-  view.innerHTML = ROUTES[route](arg ? decodeURIComponent(arg) : undefined);
+  const param = arg ? decodeURIComponent(arg) : undefined;
+  view.innerHTML = ROUTES[route](param);
+  const cool = isWorkRoute(route, param);
+  document.body.classList.toggle('cool', cool);
   const full = route === 'timer' || route === 'save' || route === 'share';
   tabsEl.hidden = full; tabsEl.style.display = full ? 'none' : '';
-  drawTabs(route);
+  drawTabs(route, cool);
   if (changed) window.scrollTo(0, 0);
 }
 
@@ -398,10 +462,10 @@ function logByHand(tracker) {
   const day = draft(tracker + '.day', today()) || today();
   if (!(minutes >= 1 && minutes <= 1440)) return alert('Enter the minutes, between 1 and 1440.');
   if (day > today()) return alert('That day is in the future.');
-  const time = draft(tracker + '.time', tracker === 'movement' ? nowHM() : '');
+  const time = draft(tracker + '.time', autoTime(tracker) ? nowHM() : '');
   if (day === today() && time && time > localStr(new Date()).slice(11, 16)) return alert('That time is in the future.');
-  Store.add({ tracker, day, minutes, ...timesFor(day, time, minutes), note: draft(tracker + '.note', '').trim(), title: tracker === 'reading' ? draft('reading.title', '').trim() : '', activity: tracker === 'movement' ? activityName() : '' });
-  ['note', 'title', 'day', 'minutes', 'time', 'other'].forEach((k) => delete ui.drafts[tracker + '.' + k]);
+  Store.add({ tracker, day, minutes, ...timesFor(day, time, minutes), note: draft(tracker + '.note', '').trim(), title: tracker === 'reading' || WORK[tracker] ? draft(tracker + '.title', '').trim() : '', words: tracker === 'memoir' ? String(draft('memoir.words', '')).trim() : '', activity: tracker === 'movement' ? activityName() : '' });
+  ['note', 'title', 'day', 'minutes', 'time', 'other', 'words'].forEach((k) => delete ui.drafts[tracker + '.' + k]);
   render();
 }
 
@@ -439,15 +503,16 @@ const ACTIONS = {
     const u = Store.data.unsaved;
     if (!u) return;
     const start = new Date(u.start), end = new Date(u.end);
-    Store.data.unsaved = null;
-    Store.add({ tracker: u.tracker, day: dayStr(start), minutes: Math.max(1, Math.round(activeMs(u, u.end) / 60000)), method: 'timed', start_local: localStr(start), end_local: localStr(end), tz: u.tz || timeZone(), note: (u.note || '').trim(), title: (u.title || '').trim() });
-    location.hash = u.tracker === 'meditation' ? '#meditate' : '#reading';
+    /* Add first: saving starts a sync, which redraws, and the save screen must still exist then. */
+    Store.add({ tracker: u.tracker, day: dayStr(start), minutes: Math.max(1, Math.round(activeMs(u, u.end) / 60000)), method: 'timed', start_local: localStr(start), end_local: localStr(end), tz: u.tz || timeZone(), note: (u.note || '').trim(), title: (u.title || '').trim(), words: String(u.words || '').trim() });
+    Store.data.unsaved = null; Store.persist();
+    location.hash = homeOf(u.tracker);
   },
   discard() {
     const u = Store.data.unsaved;
     if (!u || !confirm('Discard this session?')) return;
     Store.data.unsaved = null; Store.persist();
-    location.hash = u.tracker === 'meditation' ? '#meditate' : '#reading';
+    location.hash = homeOf(u.tracker);
   },
   log: (el) => logByHand(el.dataset.tracker),
   pick(el) { ui.drafts[el.dataset.key] = el.dataset.val; render(); },
