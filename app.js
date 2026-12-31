@@ -76,7 +76,7 @@ function openTimerCard(tracker) {
   return `<div class="card" style="align-items:center">
     <div class="between" style="align-self:stretch"><span class="label">open timer</span>${tracker === 'meditation' ? `<button class="chip" data-act="gong" style="${gong ? 'background:#E8F4E8;border-color:#E8F4E8;color:#3B7A3B' : ''}">${gong ? '🔔' : '🔕'} gong ${gong ? 'on' : 'off'}</button>` : ''}</div>
     <div class="big">00:00</div>
-    <button class="btn dark" data-act="start" data-tracker="${tracker}">${tracker === 'meditation' ? 'start sitting' : WORK[tracker] ? WORK[tracker].start : 'start reading'}</button>
+    <button class="btn dark" data-act="start" data-tracker="${tracker}">${tracker === 'meditation' ? 'start sitting' : WORK[tracker] ? WORK[tracker].start : tracker === 'movement' ? 'start moving' : 'start reading'}</button>
     <span class="muted">${tracker === 'meditation' ? 'counts up until you end it' : 'counts up until you stop it. you can pause.'}</span></div>`;
 }
 function draft(key, fallback) { return ui.drafts[key] !== undefined ? ui.drafts[key] : fallback; }
@@ -122,15 +122,19 @@ function meditate() {
     <label class="field">journal<textarea data-draft="meditation.note" placeholder="how was it?">${esc(draft('meditation.note', ''))}</textarea></label>
     <button class="btn dark" data-act="log" data-tracker="meditation">log sit</button></div>`;
 }
-function movement() {
-  const kinds = ['yoga', 'barre', 'pilates', 'aerial', 'run', 'gym', 'other'];
+const MOVES = ['yoga', 'barre', 'pilates', 'aerial', 'run', 'gym', 'other'];
+/* The "what" choice, shared by the hand log and the save screen after a timed session. */
+function activityPicker() {
   const kind = draft('movement.activity', 'yoga');
-  const own = [...new Set(Store.all('movement').map((e) => e.activity).filter((a) => a && !kinds.includes(a)))].slice(0, 20);
+  const own = [...new Set(Store.all('movement').map((e) => e.activity).filter((a) => a && !MOVES.includes(a)))].slice(0, 20);
   const otherBox = kind === 'other' ? `<input data-draft="movement.other" list="activities" aria-label="what did you do?" placeholder="what did you do?" value="${esc(draft('movement.other', ''))}"><datalist id="activities">${own.map((a) => `<option value="${esc(a)}">`).join('')}</datalist>` : '';
-  return `${back('#home', 'today')}<h1>movement</h1>
+  return `<div class="label">what</div><div class="chips">${MOVES.map((k) => `<button class="chip ${k === kind ? 'on' : ''}" data-act="pick" data-key="movement.activity" data-val="${k}">${k}</button>`).join('')}</div>${otherBox}`;
+}
+function movement() {
+  return `${back('#home', 'today')}<h1>movement</h1>${runningBanner()}${openTimerCard('movement')}
   <div class="card">${progress('movement')}</div>
-  <div class="card"><b>log movement</b><div class="grid2">${dayField('movement')}${timeField('movement')}</div>${minuteChips('movement', [15, 30, 45, 60, 90])}
-    <div class="label">what</div><div class="chips">${kinds.map((k) => `<button class="chip ${k === kind ? 'on' : ''}" data-act="pick" data-key="movement.activity" data-val="${k}">${k}</button>`).join('')}</div>${otherBox}
+  <div class="card panel"><b>moved without the timer?</b><div class="grid2">${dayField('movement')}${timeField('movement')}</div>${minuteChips('movement', [15, 30, 45, 60, 90])}
+    ${activityPicker()}
     <label class="field">note (optional)<textarea data-draft="movement.note" placeholder="how did it feel?">${esc(draft('movement.note', ''))}</textarea></label>
     <button class="btn dark" data-act="log" data-tracker="movement">log movement</button></div>
   ${recent('movement')}`;
@@ -184,7 +188,7 @@ function logPage(k) {
     <button class="btn dark" data-act="log" data-tracker="${k}">log ${k}</button></div>
   ${recent(k)}`;
 }
-const homeOf = (k) => k === 'meditation' ? '#meditate' : WORK[k] ? '#log/' + k : '#reading';
+const homeOf = (k) => k === 'meditation' ? '#meditate' : k === 'movement' ? '#movement' : WORK[k] ? '#log/' + k : '#reading';
 
 /* ---------- timer ---------- */
 /* Time that counts: wall time since the start, minus any pauses (reading can pause). */
@@ -207,13 +211,13 @@ function save() {
   if (!u) { location.replace(Store.data.timer ? '#timer' : '#home'); return ''; }
   const sit = u.tracker === 'meditation';
   const secs = Math.round(activeMs(u, u.end) / 1000), mins = Math.max(1, Math.round(secs / 60));
-  const verb = sit ? 'sat' : WORK[u.tracker] ? WORK[u.tracker].verb : 'read';
+  const verb = sit ? 'sat' : u.tracker === 'movement' ? 'moved' : WORK[u.tracker] ? WORK[u.tracker].verb : 'read';
   const whats = WORK[u.tracker] ? [...new Set(Store.all(u.tracker).map((e) => e.title).filter(Boolean))].slice(0, 20) : [];
-  const extra = u.tracker === 'reading' ? titleField(u.title || '', 'data-unsaved="title"')
+  const extra = u.tracker === 'movement' ? activityPicker() : u.tracker === 'reading' ? titleField(u.title || '', 'data-unsaved="title"')
     : WORK[u.tracker] ? `<label class="field">what (optional)<input data-unsaved="title" list="whats" placeholder="${WORK[u.tracker].hint}" value="${esc(u.title || '')}"></label><datalist id="whats">${whats.map((w) => `<option value="${esc(w)}">`).join('')}</datalist>` + (u.tracker === 'memoir' ? `<label class="field">words written (optional)<input type="number" inputmode="numeric" min="0" data-unsaved="words" value="${esc(u.words || '')}"></label>` : '') : '';
   return `<div class="card" style="align-items:center"><span class="label">you ${verb} for</span><div class="big" style="font-size:64px">${clock(secs)}</div><span>log <b>${mins} min</b>?</span></div>
   ${extra}
-  <label class="field">${sit ? 'journal' : 'note (optional)'}<textarea data-unsaved="note" style="min-height:150px" placeholder="${sit ? 'how was it? object, distractions, quality, questions' : WORK[u.tracker] ? 'how did it go?' : 'a line you liked?'}">${esc(u.note || '')}</textarea></label>
+  <label class="field">${sit ? 'journal' : 'note (optional)'}<textarea data-unsaved="note" style="min-height:150px" placeholder="${sit ? 'how was it? object, distractions, quality, questions' : u.tracker === 'movement' ? 'how did it feel?' : WORK[u.tracker] ? 'how did it go?' : 'a line you liked?'}">${esc(u.note || '')}</textarea></label>
   <div class="row"><button class="btn dark grow" data-act="keep">save</button><button class="btn" data-act="discard">discard</button></div>`;
 }
 
@@ -504,7 +508,8 @@ const ACTIONS = {
     if (!u) return;
     const start = new Date(u.start), end = new Date(u.end);
     /* Add first: saving starts a sync, which redraws, and the save screen must still exist then. */
-    Store.add({ tracker: u.tracker, day: dayStr(start), minutes: Math.max(1, Math.round(activeMs(u, u.end) / 60000)), method: 'timed', start_local: localStr(start), end_local: localStr(end), tz: u.tz || timeZone(), note: (u.note || '').trim(), title: (u.title || '').trim(), words: String(u.words || '').trim() });
+    Store.add({ tracker: u.tracker, day: dayStr(start), minutes: Math.max(1, Math.round(activeMs(u, u.end) / 60000)), method: 'timed', start_local: localStr(start), end_local: localStr(end), tz: u.tz || timeZone(), note: (u.note || '').trim(), title: (u.title || '').trim(), words: String(u.words || '').trim(), activity: u.tracker === 'movement' ? activityName() : '' });
+    if (u.tracker === 'movement') ['activity', 'other'].forEach((k) => delete ui.drafts['movement.' + k]);
     Store.data.unsaved = null; Store.persist();
     location.hash = homeOf(u.tracker);
   },
